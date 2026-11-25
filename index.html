@@ -24,7 +24,7 @@ h2{font-size:13px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em;
 .sub{color:var(--mut);margin:2px 0 0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);min-width:0}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--fg);font-weight:500;min-width:0}
 input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 textarea{font-family:var(--mono);font-size:12.5px;min-height:150px;resize:vertical;width:100%;box-sizing:border-box}
@@ -164,6 +164,11 @@ input:disabled{opacity:.75;cursor:not-allowed;background:var(--head)}
 <label>E-mail (timbre)<input type="text" id="fAssEmail" autocomplete="off"></label>
 <label>Cidade do parecer<input type="text" id="fCidade" autocomplete="off"></label>
 </div></div>
+<details class="blk blk-user" id="tpBox" style="margin-top:10px"><summary style="cursor:pointer"><span class="tag tag-user">Textos padrão</span> Editar as frases fixas do parecer (Word) e da planilha (Excel)</summary>
+<p class="note" style="margin:8px 0">Escolha o trecho, edite e salve: o novo texto vale para todo parecer e planilha gerados depois, neste navegador. Mantenha os trechos entre @@ (ex.: @@NOME@@), que o site preenche sozinho. Ao editar um parágrafo do Word, o negrito ou itálico dentro dele se perde (fica o estilo do começo). Use Exportar/Importar para levar os textos a outro aparelho.</p>
+<div class="grid"><label style="grid-column:1/-1">Trecho<select id="tpSel"></select></label>
+<label style="grid-column:1/-1">Texto<textarea id="tpTxt" style="min-height:130px"></textarea></label></div>
+<div class="row" style="margin-top:8px"><button type="button" id="tpSalvar">Salvar este texto</button><button type="button" class="sec" id="tpVoltar">Voltar ao padrão deste trecho</button><button type="button" class="sec" id="tpTodos">Voltar todos ao padrão</button><button type="button" class="sec" id="tpExp">Exportar textos</button><button type="button" class="sec" id="tpImp">Importar textos</button><input type="file" id="tpArq" accept=".json,application/json" hidden><span class="note" id="tpMsg" role="status"></span></div></details>
 <div class="row" style="margin-top:12px"><button type="button" id="btnDocx">Gerar parecer em Word (.docx)</button><button type="button" class="sec" id="btnXlsxMod">Gerar planilha em Excel (modelo)</button><span class="note" id="genMsg" role="status"></span></div>
 </section>
 <section class="panel">
@@ -592,8 +597,23 @@ function _exemploParecer(D,f2){ // parágrafo-exemplo do item 4.4 (parcela de co
   const sIni=r.comp<='2021-12'?'12/2021':cl;
   return 'Exemplo (parcela '+lab+'): '+ini+'; de '+sIni+' a 08/2025, a SELIC acumulada de '+_pc(r.sel)+' gera '+R(x*r.sel)+'; a partir de 09/2025, o IPCA-15 corrige o principal para '+R(r.princ)+' e os juros SELIC para '+R(r.jSel)+'; e a taxa legal de 09/2025 a '+tf+' ('+_pc(r.tl)+') sobre o principal gera '+R(r.jTl)+'. Total em '+D.dataBase+': '+R(r.total)+'.';
 }
+// ---------- Textos padrão editáveis (parecer Word e planilha Excel); ficam guardados só neste navegador ----------
+const _TXK='liq_textos_padrao_v1';
+const _NOTA_X_TIT='NOTA – SELIC E TAXA LEGAL SÃO PERÍODOS SUCESSIVOS, SEM SOBREPOSIÇÃO';
+const _NOTA_X_TXT='A SELIC (coluna G) soma somente as taxas de 12/2021 a 08/2025. A taxa legal (coluna I) soma somente as taxas de 09/2025 (ou da competência, se posterior) até o mês anterior à data-base (Manual 2026, Nota 7 do item 4.2.2). Nenhum mês é contado duas vezes. A taxa legal incide sobre todas as parcelas porque, a partir de 09/2025, toda dívida ainda em aberto passa a ser remunerada por ela, inclusive as de competência anterior; até 08/2025 essas parcelas foram remuneradas pela SELIC. É o procedimento do 2º exemplo do Manual 2026 (item 4.2.1.1, Nota 6, pp. 51-52).';
+function _txGet(){ try{ const o=JSON.parse(localStorage.getItem(_TXK)||'{}'); return (o&&typeof o==='object')?o:{}; }catch(e){ return {}; } }
+function _txSet(o){ try{ if(Object.keys(o).length) localStorage.setItem(_TXK,JSON.stringify(o)); else localStorage.removeItem(_TXK); }catch(e){} }
+const _xu=t=>String(t).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+const _RE_P=/<w:p[ >][\s\S]*?<\/w:p>/g;
+function _paragrafosDocx(doc){ // parágrafos com texto fixo (pelo menos 30 letras fora dos campos @@X@@): são os editáveis
+  const out=[]; (doc.match(_RE_P)||[]).forEach((p,i)=>{ const t=_xu((p.match(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g)||[]).map(x=>x.replace(/<[^>]+>/g,'')).join('')); if(t.replace(/@@[A-Z_0-9]+@@/g,'').trim().length>=30) out.push({i,texto:t}); }); return out; }
+function _aplicarTextosDocx(doc){ // troca os parágrafos editados (mantém o estilo do 1.º trecho do parágrafo)
+  const ov=_txGet(); if(!Object.keys(ov).some(k=>k[0]==='d')) return doc; let idx=0;
+  return doc.replace(_RE_P,p=>{ const i=idx++; const novo=ov['d'+i]; if(novo===undefined) return p;
+    const ppr=(p.match(/<w:pPr>[\s\S]*?<\/w:pPr>/)||[''])[0], run=(p.match(/<w:r[ >][\s\S]*?<\/w:r>/)||[''])[0], rpr=(run.match(/<w:rPr>[\s\S]*?<\/w:rPr>/)||[''])[0], abre=p.match(/^<w:p[^>]*>/)[0];
+    return abre+ppr+'<w:r>'+rpr+'<w:t xml:space="preserve">'+_xe(novo).split(/\r?\n/).join('</w:t><w:br/><w:t xml:space="preserve">')+'</w:t></w:r></w:p>'; }); }
 async function montaDocxModelo(D){
-  const files=await _unzip(_b64(TPL_DOCX)), dec=new TextDecoder(), enc=new TextEncoder(); let doc=dec.decode(files['word/document.xml']), hd=dec.decode(files['word/header1.xml']);
+  const files=await _unzip(_b64(TPL_DOCX)), dec=new TextDecoder(), enc=new TextEncoder(); let doc=dec.decode(files['word/document.xml']), hd=dec.decode(files['word/header1.xml']); doc=_aplicarTextosDocx(doc);
   const S=D.S, rows=D.rows;
   // tabelas dinâmicas
   doc=_tabela(doc,'@@A1@@',rows.map(r=>{ const rot=r.rotulo; const comp=r.comp; return {A1:rot||(_ma(+comp.slice(5,7))+'/'+comp.slice(2,4)),A2:_bn(r.valor),A3:_ma(+comp.slice(5,7))+'/'+comp.slice(2,4),A4:_bn(r.coef,9),A5:_bn(r.princ),A6:_pc(r.sel),A7:_bn(r.jSel),A8:_pc(r.tl),A9:_bn(r.jTl),A10:_bn(r.total)}; }));
@@ -661,8 +681,8 @@ async function montaXlsxModelo(D){
   const nX=xfs.length, wrapXf=f=>'<xf numFmtId="0" fontId="'+f+'" fillId="0" borderId="0" xfId="0" applyFont="true" applyBorder="false" applyAlignment="true" applyProtection="false"><alignment horizontal="general" vertical="top" textRotation="0" wrapText="true" indent="0" shrinkToFit="false"/><protection locked="true" hidden="false"/></xf>';
   sty=sty.replace(cxm[0],'<cellXfs count="'+(nX+2)+'">'+cxm[2]+wrapXf(fontOf(st.rh.A))+wrapXf(fontOf(st.it.A))+'</cellXfs>'); const sTit=nX, sNota=nX+1;
   let f2=1; for(const k of mRange('2025-09',P.tlFim)) f2*=1+I.ipcae[k]/100;
-  const notas=[[sTit,16,'NOTA – SELIC E TAXA LEGAL SÃO PERÍODOS SUCESSIVOS, SEM SOBREPOSIÇÃO'],
-    [sNota,62,'A SELIC (coluna G) soma somente as taxas de 12/2021 a 08/2025. A taxa legal (coluna I) soma somente as taxas de 09/2025 (ou da competência, se posterior) até o mês anterior à data-base (Manual 2026, Nota 7 do item 4.2.2). Nenhum mês é contado duas vezes. A taxa legal incide sobre todas as parcelas porque, a partir de 09/2025, toda dívida ainda em aberto passa a ser remunerada por ela, inclusive as de competência anterior; até 08/2025 essas parcelas foram remuneradas pela SELIC. É o procedimento do 2º exemplo do Manual 2026 (item 4.2.1.1, Nota 6, pp. 51-52).'],
+  const notas=[[sTit,16,(_txGet().xt||_NOTA_X_TIT)],
+    [sNota,62,(_txGet().xn||_NOTA_X_TXT)],
     [sNota,46,_exemploParecer(D,f2)]].filter(x=>x[2]);
   const n0=xf+2; notas.forEach(([sid,ht,tx],k)=>{ const x=n0+k; rowsXml+='<row r="'+x+'" customFormat="false" ht="'+ht+'" hidden="false" customHeight="true" outlineLevel="0" collapsed="false">'+is('A'+x,sid,tx)+'BCDEFGHIJK'.split('').map(c=>bl(c+x,sid)).join('')+'</row>'; });
   const lastRow=n0+notas.length-1;
@@ -708,6 +728,27 @@ function _tipoUI(){ const d=$('fTipo').value==='desvio'; ['lblCargoEx','lblNivel
 $('fTipo').onchange=_tipoUI; _tipoUI();
 $('btnSentPadrao').onclick=()=>{ $('fSentenca').value=_SENT_PADRAO; };
 try{ for(const id of ['fAssNome','fAssCargo','fAssCpf','fAssEmail','fCidade']){ const v=localStorage.getItem('liq_'+id); if(v) $(id).value=v; $(id).addEventListener('input',()=>{ try{localStorage.setItem('liq_'+id,$(id).value);}catch(e){} }); } }catch(e){}
+// painel "Textos padrão"
+let _tpLista=null, _tpTok=new Set();
+function _tpDesenhar(manter){ const ov=_txGet(), sel=$('tpSel'); const atual=manter||sel.value;
+  sel.innerHTML=_tpLista.map(x=>'<option value="'+x.id+'">'+(ov[x.id]!==undefined?'✎ ':'')+_xe(x.rot||('Parecer – '+x.texto.replace(/@@[A-Z_0-9]+@@/g,'…').slice(0,80)))+'</option>').join('');
+  if(_tpLista.some(x=>x.id===atual)) sel.value=atual; _tpMostrar(); }
+function _tpMostrar(){ const x=_tpLista.find(y=>y.id===$('tpSel').value); if(!x) return; const ov=_txGet(); $('tpTxt').value=ov[x.id]!==undefined?ov[x.id]:x.texto; }
+async function _tpCarregar(){ if(_tpLista) return; $('tpMsg').textContent='Carregando…';
+  try{ const files=await _unzip(_b64(TPL_DOCX)); const doc=new TextDecoder().decode(files['word/document.xml']); _tpTok=new Set(doc.match(/@@[A-Z_0-9]+@@/g)||[]);
+    _tpLista=_paragrafosDocx(doc).map(x=>({id:'d'+x.i,texto:x.texto})); _tpLista.push({id:'xt',texto:_NOTA_X_TIT,rot:'Planilha – título da nota (SELIC e taxa legal)'},{id:'xn',texto:_NOTA_X_TXT,rot:'Planilha – texto da nota (SELIC e taxa legal)'}); _tpDesenhar(); $('tpMsg').textContent=''; }
+  catch(e){ $('tpMsg').textContent='Não foi possível carregar os textos: '+e.message; } }
+$('tpBox').addEventListener('toggle',()=>{ if($('tpBox').open) _tpCarregar(); });
+$('tpSel').onchange=_tpMostrar;
+$('tpSalvar').onclick=()=>{ if(!_tpLista) return; const x=_tpLista.find(y=>y.id===$('tpSel').value), t=$('tpTxt').value.replace(/\s+$/,''); const msg=$('tpMsg');
+  if(!t.trim()){ msg.textContent='O texto não pode ficar vazio. Para voltar ao original, use “Voltar ao padrão deste trecho”.'; return; }
+  const toks=t.match(/@@[A-Z_0-9]+@@/g)||[]; const ruim=x.id[0]==='x'?toks[0]:toks.find(k=>!_tpTok.has(k)); if(ruim){ msg.textContent='Campo não reconhecido: '+ruim+'. Use só campos que já existem no texto original.'; return; }
+  const ov=_txGet(); if(t===x.texto) delete ov[x.id]; else ov[x.id]=t; _txSet(ov); _tpDesenhar(x.id); msg.textContent='Texto salvo. Vale para os próximos parecer e planilha.'; };
+$('tpVoltar').onclick=()=>{ if(!_tpLista) return; const x=_tpLista.find(y=>y.id===$('tpSel').value); const ov=_txGet(); delete ov[x.id]; _txSet(ov); _tpDesenhar(x.id); $('tpMsg').textContent='Este trecho voltou ao texto padrão.'; };
+$('tpTodos').onclick=()=>{ if(!_tpLista) return; if(!confirm('Voltar TODOS os textos ao padrão? Suas edições serão apagadas deste navegador.')) return; _txSet({}); _tpDesenhar(); $('tpMsg').textContent='Todos os textos voltaram ao padrão.'; };
+$('tpExp').onclick=()=>{ const ov=_txGet(); if(!Object.keys(ov).length){ $('tpMsg').textContent='Nenhum texto editado para exportar.'; return; } baixar(new TextEncoder().encode(JSON.stringify(ov,null,1)),'textos_padrao_liquidacao.json','application/json'); $('tpMsg').textContent='Arquivo gerado.'; };
+$('tpImp').onclick=()=>$('tpArq').click();
+$('tpArq').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const o=JSON.parse(await f.text()); if(!o||typeof o!=='object'||Array.isArray(o)) throw new Error('arquivo inválido'); const limpo={}; for(const k in o){ if(/^(d\d+|xt|xn)$/.test(k)&&typeof o[k]==='string') limpo[k]=o[k]; } _txSet(limpo); if(_tpLista) _tpDesenhar(); $('tpMsg').textContent='Textos importados: '+Object.keys(limpo).length+'.'; }catch(err){ $('tpMsg').textContent='Não foi possível importar: '+err.message; } e.target.value=''; };
 $('btnDocx').onclick=()=>gerarModelo('docx'); $('btnXlsxMod').onclick=()=>gerarModelo('xlsx');
 
 $('calc').onclick=render;
