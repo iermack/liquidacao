@@ -91,11 +91,12 @@ input:disabled{opacity:.75;cursor:not-allowed;background:var(--head)}
 <label>Data-base do cálculo (sugerida: último dia do mês corrente)<input type="date" id="pBase" value="2026-11-30"></label>
 <label id="lblCit" hidden>Mês da citação (início dos juros)<input type="month" id="pCit" value="2023-01"></label>
 <label id="lblCitJ">Início dos juros de mora (mês da citação ou outro termo inicial)<input type="month" id="pCitJ" value=""></label>
+<label id="lblNat">Natureza do crédito (muda só os juros antes de jul/2009)<select id="pNat"><option value="serv">Servidor ou empregado público</option><option value="comum">Outra dívida da Fazenda</option></select></label>
 <label id="lblJuros">Juros de mora até 12/2021 (%), se não informar o início<input type="text" id="pJuros" value="0" inputmode="decimal"></label>
 </div>
 <p class="note" style="margin:8px 0 0"><span id="perfilStatus" class="pill ok"></span></p>
 <p class="note" style="margin:8px 0 0" id="jInfo" role="status"></p>
-<p class="note" style="margin:8px 0 0">Juros até 12/2021: os juros de mora correm a partir da citação (item 4.2.2, Nota 5(a); CC, art. 405; CPC, art. 240). Se a citação foi depois de dez/2021, não há mora anterior: deixe <b>0</b>. Se foi antes, informe o mês do termo inicial no campo acima: o aplicativo soma os juros mensais da tabela de poupança do PJe-Calc até 11/2021 (truncados em duas casas, como no exemplo do Manual) e consolida conforme a Nota 5 do item 4.2.1.1. Se preferir, digite o percentual no campo seguinte.</p>
+<p class="note" style="margin:8px 0 0">Juros até 12/2021: os juros de mora correm a partir da citação (item 4.2.2, Nota 5(a); CC, art. 405; CPC, art. 240). Se a citação foi depois de dez/2021, não há mora anterior: deixe o percentual em <b>0</b>. Se foi depois de set/2025, informe o mês no campo do termo inicial, porque a taxa legal só conta a partir dele. Se foi antes, informe o mês do termo inicial no campo acima: o aplicativo soma os juros mensais da tabela de poupança do PJe-Calc até 11/2021 (truncados em duas casas, como no exemplo do Manual) e consolida conforme a Nota 5 do item 4.2.1.1. Se preferir, digite o percentual no campo seguinte.</p>
 </div>
 <div class="blk blk-rule">
 <div class="blkh"><span class="tag tag-rule">Regra do Manual 2026</span><span class="note" id="perfilNome"></span><span class="note">Já preenchidas e travadas. Não precisa alterar.</span></div>
@@ -205,12 +206,12 @@ const PERFIS={
   lab:{pIpcaeFim:['Fim do IPCA-E (mês cheio)','Item 4.2.1.1 e Nota 5: IPCA-E até nov/2021.'],pSelIni:['Início da SELIC','Item 4.2.2: SELIC desde dez/2021 (EC 113/2021, art. 3º).'],pSelFim:['Fim da SELIC','Item 4.2.2: SELIC até ago/2025 (Tema 1.419 STF; EC 136/2025).'],pTlIni:['Início IPCA-15 e taxa legal','Itens 4.2.1.1 e 4.2.2: art. 389, p.ú., e art. 406 do CC.']},
   selLbl:'Juros SELIC (12/2021 a 08/2025)',tlLbl:'Juros taxa legal (desde 09/2025)',jAte:true,cit:false,
   status:['ok','Calibrado: reproduz o 1º e o 2º exemplo do Manual 2026 (item 4.2).'],
-  fund:['<b>Correção até 11/2021:</b> IPCA-E mensal (IPCA-15/IBGE), do mês da competência até 11/2021, mês cheio (item 4.2.1.1; Nota 3: servidores, correção da competência).','<b>12/2021 a 08/2025:</b> SELIC de cada competência, soma simples, computada no mês seguinte (EC 113/2021, art. 3º; Nota 4 do item 4.2.1.1). A SELIC de ago/2025 é computada em set/2025.','<b>A partir de 09/2025:</b> IPCA-15 (art. 389, p.ú., CC) e taxa legal = SELIC − IPCA-15 (art. 406 CC; Res. CMN 5.171/2024; Lei 14.905/2024; Tema 1.419 STF; EC 136/2025), no mês posterior (Nota 7 do item 4.2.2).','<b>Fórmula:</b> principal corrigido = devido × fator IPCA-E (até 11/2021) × fator IPCA-15 (set/2025 até a última competência); juros SELIC = (principal + juros até 12/2021) × SELIC acumulada; juros taxa legal = principal × taxa legal acumulada.','<b>Juros até 12/2021 (termo inicial anterior a dez/2021):</b> soma simples dos juros mensais de poupança (0,5% ao mês, ou 70% da SELIC meta ao ano mensalizada quando a SELIC for igual ou inferior a 8,5%; art. 1º-F da Lei 9.494/1997, item 4.2.2), do mês do termo inicial a nov/2021, truncada em duas casas, como no exemplo do Manual. Tabela: PJe-Calc.','<b>Consolidação em 12/2021:</b> Nota 5 do item 4.2.1.1, para os juros que já corriam. Os juros fluem da citação (item 4.2.2, Nota 5(a)); com citação posterior a dez/2021 não há juros a consolidar.']},
+  fund:['<b>Correção até 11/2021:</b> IPCA-E mensal (IPCA-15/IBGE), do mês da competência até 11/2021, mês cheio (item 4.2.1.1; Nota 3: servidores, correção da competência).','<b>Juros:</b> a taxa legal conta a partir do termo inicial quando ele é posterior a set/2025 (item 4.2.2). Dívida que não é de servidor, com juros antes de jul/2009: SELIC de jan/2003 a jun/2009, sem IPCA-E nesse período.','<b>12/2021 a 08/2025:</b> SELIC de cada competência, soma simples, computada no mês seguinte (EC 113/2021, art. 3º; Nota 4 do item 4.2.1.1). A SELIC de ago/2025 é computada em set/2025.','<b>A partir de 09/2025:</b> IPCA-15 (art. 389, p.ú., CC) e taxa legal = SELIC − IPCA-15 (art. 406 CC; Res. CMN 5.171/2024; Lei 14.905/2024; Tema 1.419 STF; EC 136/2025), no mês posterior (Nota 7 do item 4.2.2).','<b>Fórmula:</b> principal corrigido = devido × fator IPCA-E (até 11/2021) × fator IPCA-15 (set/2025 até a última competência); juros SELIC = (principal + juros até 12/2021) × SELIC acumulada; juros taxa legal = principal × taxa legal acumulada.','<b>Juros até 12/2021 (termo inicial anterior a dez/2021):</b> soma simples dos juros mensais de poupança (0,5% ao mês, ou 70% da SELIC meta ao ano mensalizada quando a SELIC for igual ou inferior a 8,5%; art. 1º-F da Lei 9.494/1997, item 4.2.2), do mês do termo inicial a nov/2021, truncada em duas casas, como no exemplo do Manual. Tabela: PJe-Calc.','<b>Consolidação em 12/2021:</b> Nota 5 do item 4.2.1.1, para os juros que já corriam. Os juros fluem da citação (item 4.2.2, Nota 5(a)); com citação posterior a dez/2021 não há juros a consolidar.']},
  NAO:{nome:'Condenatórias – devedor não enquadrado como Fazenda Pública',serie:'ipcae',tl:'bcb',regras:{pSelFim:'2024-08',pTlIni:'2024-09'},
   lab:{pIpcaeFim:['Fim do IPCA-E (mês da citação)','Derivado da citação: a SELIC engloba a correção a partir do mês seguinte (Nota 2 do item 4.2.1.1).'],pSelIni:['Início da SELIC (mês seguinte à citação)','Nota 4, "b", do item 4.2.1.1.'],pSelFim:['Fim da SELIC','Item 4.2.2: SELIC até ago/2024.'],pTlIni:['Início IPCA-15 e taxa legal','Item 4.2.2: art. 389, p.ú., e art. 406 do CC (Lei 14.905/2024).']},
   selLbl:'Juros SELIC (após a citação até 08/2024)',tlLbl:'Juros taxa legal (desde 09/2024)',jAte:false,cit:true,
   status:['warn','Calibração parcial: coeficiente e SELIC conferem com o 2º exemplo do Manual (item 2). A taxa legal de set/2024 a ago/2025 fica 0,60 ponto percentual abaixo da implícita no exemplo (ver Conferência). Confirme antes de usar em peça.'],
-  fund:['<b>Correção:</b> IPCA-E mensal da competência até o mês da citação, mês cheio; depois a SELIC engloba juros e correção (Nota 2 do item 4.2.1.1). De ago/2024 em diante, IPCA-15/IBGE (art. 389, p.ú., CC).','<b>Juros:</b> SELIC do mês seguinte à citação (ou à competência, se posterior) até 08/2024, sem defasagem (Nota 4, "b").','<b>De 09/2024 em diante:</b> taxa legal = SELIC − IPCA-15 (art. 406 CC; Lei 14.905/2024; Res. CMN 5.171/2024), no mês posterior (Nota 7 do item 4.2.2).','<b>Fórmula:</b> principal corrigido = devido × IPCA-E (competência a citação) × IPCA-15 (ago/2024 a última competência); juros = principal × (SELIC + taxa legal acumuladas).','<b>Antes de 2003:</b> juros de 0,5% simples não implementados; o aplicativo avisa.']},
+  fund:['<b>Correção:</b> IPCA-E mensal da competência até o mês da citação, mês cheio; depois a SELIC engloba juros e correção (Nota 2 do item 4.2.1.1). De ago/2024 em diante, IPCA-15/IBGE (art. 389, p.ú., CC). Com citação a partir de ago/2024 não há período de SELIC: o IPCA segue direto desde a competência, e a taxa legal conta da citação.','<b>Juros:</b> SELIC do mês seguinte à citação (ou à competência, se posterior) até 08/2024, sem defasagem (Nota 4, "b").','<b>De 09/2024 em diante:</b> taxa legal = SELIC − IPCA-15 (art. 406 CC; Lei 14.905/2024; Res. CMN 5.171/2024), no mês posterior (Nota 7 do item 4.2.2).','<b>Fórmula:</b> principal corrigido = devido × IPCA-E (competência a citação) × IPCA-15 (ago/2024 a última competência); juros = principal × (SELIC + taxa legal acumuladas).','<b>Antes de 2003:</b> juros de 0,5% simples não implementados; o aplicativo avisa.']},
  PREV:{nome:'Benefício previdenciário (item 4.3)',serie:'inpc',tl:'prev',regras:{pIpcaeFim:'2021-11',pSelIni:'2021-12',pSelFim:'2025-08',pTlIni:'2025-09'},
   lab:{pIpcaeFim:['Fim do INPC antes da SELIC','Item 4.3.1.1 e Nota 5: INPC até nov/2021.'],pSelIni:['Início da SELIC','Item 4.3.2: SELIC desde dez/2021 (EC 113/2021, art. 3º).'],pSelFim:['Fim da SELIC','Item 4.3.2: SELIC até ago/2025.'],pTlIni:['Início INPC e taxa legal previdenciária','Itens 4.3.1.1 e 4.3.2: INPC e taxa legal (SELIC − INPC).']},
   selLbl:'Juros SELIC (12/2021 a 08/2025)',tlLbl:'Juros taxa legal previdenciária (desde 09/2025)',jAte:true,cit:false,
@@ -253,26 +254,32 @@ function jurosPoup(start,perfil,ix){ // fração; soma simples de start a 11/202
   return Math.floor(s*100+1e-9)/10000;
 }
 function jurosParcela(P,c,ix){ return P.citJ?jurosPoup(mx(P.citJ,c),P.perfil,ix):P.juros; }
+// Fazenda Pública, dívida que NÃO é de servidor, termo inicial antes de 06/2009: 0,5% até 12/2002; SELIC até 06/2009 sem IPCA-E; poupança depois.
+function fazendaComum(c,termo,ipcaeFim,ix){ const inicio=mx(termo,c), si=mx(mAdd(inicio,1),'2003-01');
+  const meses=inicio<='2002-12'?mRange(inicio,'2002-12').length:0; let poup=0; for(const k of mRange('2009-07','2021-11')) poup+=poupRate(k,'FAZ',ix);
+  const pc=meses*0.5+sumSelic(si,'2009-06',ix)*100+poup;
+  return {correcao:fac('ipcae',c,mAdd(si,-1),ix)*fac('ipcae','2009-07',ipcaeFim,ix), juros:Math.floor(pc*100+1e-9)/10000}; }
 function calcular(P,parcelas,ix){
   const out=[]; const tlFim=P.tlFim;
   for(const p of parcelas){
-    const c=p.comp; let coef,jAte=0,sel=0,tl=0;
+    const c=p.comp; let coef,jAte=0,sel=0,tl=0,comum=null; const termo=P.termo||''; // a taxa legal só corre a partir do termo inicial
     if(P.perfil==='REP'){
       if(c<'1996-01') throw new Error('Competência '+mLbl(c)+' anterior a 01/1996: use a tabela SICOM Repetição de Indébito (IPC, Ufir etc.).');
       coef=1; sel=sumSelic(mAdd(c,1),P.tlFim,ix)+(c<P.base.slice(0,7)?0.01:0);
     } else if(P.perfil==='NAO'){
-      const fe=c<=P.cit?fac('ipcae',c,P.cit,ix):1;
-      const fC=fac('ipcae',mx(c,P.selFim),tlFim,ix);
-      coef=fe*fC; const si=mAdd(mx(c,P.cit),1);
+      if(P.cit>=P.selFim) coef=fac('ipcae',c,tlFim,ix); // sem período de SELIC: IPCA direto, sem repetir meses
+      else coef=(c<=P.cit?fac('ipcae',c,P.cit,ix):1)*fac('ipcae',mx(c,P.selFim),tlFim,ix);
+      const si=mAdd(mx(c,P.cit),1);
       if(si<'2003-01') throw new Error('Juros anteriores a 01/2003 (0,5% simples) ainda não implementados neste perfil.');
-      sel=sumSelic(si,P.selFim<tlFim?P.selFim:tlFim,ix); tl=sumTL('bcb',mx(c,P.tlIni),tlFim,ix);
+      sel=sumSelic(si,P.selFim<tlFim?P.selFim:tlFim,ix); tl=sumTL('bcb',mx(mx(c,P.tlIni),termo),tlFim,ix);
     } else {
       if(P.perfil==='PREV'&&c<'2006-09') throw new Error('Competência '+mLbl(c)+' anterior a 09/2006: use a tabela SICOM Previdenciário (IGP-DI e IRSM).');
-      const fe=c<=P.ipcaeFim?fac(P.serie,c,P.ipcaeFim,ix):1;
+      if(P.perfil==='FAZ'&&!P.servidor&&P.citJ&&mx(P.citJ,c)<'2009-06') comum=fazendaComum(c,P.citJ,P.ipcaeFim,ix);
+      const fe=comum?comum.correcao:c<=P.ipcaeFim?fac(P.serie,c,P.ipcaeFim,ix):1;
       const ini=mx(c,P.tlIni); coef=fe*fac(P.serie,ini,tlFim,ix);
-      const sFim=P.selFim<tlFim?P.selFim:tlFim; sel=(c<=sFim)?sumSelic(mx(c,P.selIni),sFim,ix):0; tl=sumTL(P.tl,ini,tlFim,ix);
+      const sFim=P.selFim<tlFim?P.selFim:tlFim; sel=(c<=sFim)?sumSelic(mx(c,P.selIni),sFim,ix):0; tl=sumTL(P.tl,mx(ini,termo),tlFim,ix);
     }
-    const princ=p.valor*coef; if(P.cfg.jAte&&c<=P.selIni) jAte=princ*jurosParcela(P,c,ix);
+    const princ=p.valor*coef; if(P.cfg.jAte&&c<=P.selIni) jAte=princ*(comum?comum.juros:jurosParcela(P,c,ix));
     const jSel=(princ+jAte)*sel, jTl=princ*tl;
     out.push({lbl:p.lbl,rot:p.rot,valor:p.valor,comp:c,coef,princ,jAte,sel,jSel,tl,jTl,total:princ+jAte+jSel+jTl});
   }
@@ -308,11 +315,14 @@ function parseParcelas(txt){
   });
   return {res,err,notas};
 }
+// rótulo dos juros pela taxa legal: quando o termo inicial é posterior, mostra a partir de quando contou
+function tlRotulo(P){ return P.perfil!=='REP'&&P.tlDe>P.tlIni?P.cfg.tlLbl.replace(/desde \d{2}\/\d{4}/,'desde '+mLbl(P.tlDe)+', termo inicial'):P.cfg.tlLbl; }
 function params(){
   const perfil=$('perfil').value, cfg=PERFIS[perfil]; const base=$('pBase').value; const bk=base.slice(0,7); const cit=$('pCit').value;
   const P={perfil,cfg,serie:cfg.serie,tl:cfg.tl,base,cit,ipcaeFim:$('pIpcaeFim').value,selIni:$('pSelIni').value,selFim:$('pSelFim').value,tlIni:$('pTlIni').value,tlFim:mAdd(bk,-1),juros:(parseNum($('pJuros').value)||0)/100,citJ:$('pCitJ').value||''};
   if(cfg.cit){ P.ipcaeFim=cit; P.selIni=mAdd(cit,1); }
   if(perfil==='REP'){ P.selFim=P.tlFim; }
+  P.servidor=$('pNat').value!=='comum'; P.termo=cfg.cit?cit:(cfg.jAte?P.citJ:''); P.tlDe=mx(P.tlIni,P.termo);
   return P;
 }
 
@@ -323,7 +333,7 @@ function aplicaPerfil(){
     $('l_'+k).textContent=cfg.lab[k][0]; $('s_'+k).textContent=cfg.lab[k][1]; $(k).parentElement.hidden=!!(cfg.hide&&cfg.hide.includes(k));
     if(cfg.regras[k]!==undefined){ if(bloqueio) $(k).value=cfg.regras[k]; $(k).disabled=bloqueio; } else $(k).disabled=true;
   }
-  if(p==='REP'){ $('pSelFim').value=params().tlFim; } $('lblCit').hidden=!cfg.cit; $('lblJuros').hidden=!cfg.jAte; $('lblCitJ').hidden=!cfg.jAte; $('jInfo').hidden=!cfg.jAte;
+  if(p==='REP'){ $('pSelFim').value=params().tlFim; } $('lblCit').hidden=!cfg.cit; $('lblNat').hidden=p!=='FAZ'; $('lblJuros').hidden=!cfg.jAte; $('lblCitJ').hidden=!cfg.jAte; $('jInfo').hidden=!cfg.jAte;
   $('perfilStatus').className='pill '+cfg.status[0]; $('perfilStatus').textContent=cfg.status[1];
   $('fund').innerHTML=cfg.fund.map(x=>'<li>'+x+'</li>').join('');
   $('perfilNome').textContent=cfg.nome;
@@ -338,7 +348,7 @@ function render(){
   const P=params(); $('pTlFim').value=mLbl(P.tlFim); if(P.cfg.cit){ $('pIpcaeFim').value=P.cit; $('pSelIni').value=P.selIni; } if(P.perfil==='REP') $('pSelFim').value=P.tlFim; regraAviso();
   const {res,err,notas}=parseParcelas($('parc').value); $('parcNote').textContent=notas.join('. ')+(notas.length?'. Para outra competência, informe-a na 3.ª coluna.':'');
   const tb=$('tb'); const head=tb.tHead, body=tb.tBodies[0], foot=tb.tFoot;
-  const hSel=P.perfil==='REP'?'SELIC acum.<small>mais 1%</small>':P.perfil==='NAO'?'SELIC acum.<small>pós-citação a 08/2024</small>':'SELIC acum.<small>12/2021 a 08/2025</small>'; const hTl=P.perfil==='REP'?'Taxa legal<small>não se aplica</small>':'Taxa legal acum.<small>'+mLbl(P.tlIni)+' a '+mLbl(P.tlFim)+'</small>';
+  const hSel=P.perfil==='REP'?'SELIC acum.<small>mais 1%</small>':P.perfil==='NAO'?'SELIC acum.<small>pós-citação a 08/2024</small>':'SELIC acum.<small>12/2021 a 08/2025</small>'; const hTl=P.perfil==='REP'?'Taxa legal<small>não se aplica</small>':'Taxa legal acum.<small>'+mLbl(P.tlDe)+' a '+mLbl(P.tlFim)+'</small>';
   head.innerHTML='<tr>'+['Mês/ano','Devido','Compet.','Coef. de<br>correção','Principal<br>corrigido','Juros até<br>12/2021',hSel,'Juros<br>SELIC',hTl,'Juros<br>taxa legal','Total<br>atualizado'].map(h=>'<th>'+h+'</th>').join('')+'</tr>';
   body.innerHTML=''; foot.innerHTML=''; $('kv').innerHTML='';
   if(P.cfg.cit&&!P.cit){ $('tot').textContent='—'; $('totLbl').innerHTML='<span class="pill bad">Informe o mês da citação.</span>'; ultimo=null; return; }
@@ -348,10 +358,10 @@ function render(){
   for(const r of rows){ for(const k in S) S[k]+=r[k];
     body.insertAdjacentHTML('beforeend','<tr><td>'+r.lbl+'</td><td>'+brl(r.valor)+'</td><td>'+mLbl(r.comp)+'</td><td>'+num(r.coef,10)+'</td><td>'+brl(r.princ)+'</td><td>'+brl(r.jAte)+'</td><td>'+pct(r.sel,2)+'</td><td>'+brl(r.jSel)+'</td><td>'+pct(r.tl,6)+'</td><td>'+brl(r.jTl)+'</td><td>'+brl(r.total)+'</td></tr>'); }
   foot.innerHTML='<tr><td>Total</td><td>'+brl(S.valor)+'</td><td></td><td></td><td>'+brl(S.princ)+'</td><td>'+brl(S.jAte)+'</td><td></td><td>'+brl(S.jSel)+'</td><td></td><td>'+brl(S.jTl)+'</td><td>'+brl(S.total)+'</td></tr>';
-  if(P.cfg.jAte){ const ps=rows.filter(r=>r.jAte>0).map(r=>r.jAte/r.princ*100); $('jInfo').textContent=P.citJ?(ps.length?'Juros até 12/2021 calculados a partir de '+mLbl(P.citJ)+' pela tabela de poupança: de '+num(Math.min(...ps),2)+'% a '+num(Math.max(...ps),2)+'% conforme a competência da parcela.':'Termo inicial posterior a 11/2021: não há juros até 12/2021.'):''; }
+  if(P.cfg.jAte){ const ps=rows.filter(r=>r.jAte>0).map(r=>r.jAte/r.princ*100); $('jInfo').textContent=P.citJ?(ps.length?'Juros até 12/2021 calculados a partir de '+mLbl(P.citJ)+' pela tabela de poupança: de '+num(Math.min(...ps),2)+'% a '+num(Math.max(...ps),2)+'% conforme a competência da parcela.':'Termo inicial posterior a 11/2021: não há juros até 12/2021.'+(P.citJ>P.tlIni?' A taxa legal conta a partir de '+mLbl(P.citJ)+'.':'')):''; if(P.perfil==='FAZ'&&!P.servidor&&P.citJ&&P.citJ<'2009-06') $('jInfo').textContent='Dívida que não é de servidor: 0,5% até 12/2002, SELIC até 06/2009 (sem IPCA-E nesse período) e poupança até 11/2021. O Manual não traz exemplo desse caso: confira.'; }
   const d=P.base.split('-').reverse().join('/');
   $('totLbl').textContent='Total atualizado em '+d; $('tot').textContent='R$ '+brl(S.total);
-  const kv=[['Valor devido (nominal)',S.valor],['Principal corrigido',S.princ]]; if(P.cfg.jAte) kv.push(['Juros até 12/2021',S.jAte]); kv.push([P.cfg.selLbl,S.jSel],[P.cfg.tlLbl,S.jTl]);
+  const kv=[['Valor devido (nominal)',S.valor],['Principal corrigido',S.princ]]; if(P.cfg.jAte) kv.push(['Juros até 12/2021',S.jAte]); kv.push([P.cfg.selLbl,S.jSel],[tlRotulo(P),S.jTl]);
   $('kv').innerHTML=kv.map(([a,b])=>'<span>'+a+'</span><span>R$ '+brl(b)+'</span>').join('');
   const fut=rows.filter(r=>r.comp>P.tlFim).map(r=>r.lbl); if(fut.length) $('parcNote').textContent=($('parcNote').textContent?$('parcNote').textContent+'. ':'')+'Atenção: competência posterior ao mês anterior à data-base (sem correção nem juros): '+fut.join(', ')+'.';
   ultimo={rows,S};
@@ -421,15 +431,15 @@ function dadosExport(){
   if(!ultimo) return null; const P=params(), cfg=P.cfg, d=P.base.split('-').reverse().join('/');
   const quando=new Date(); const p2=n=>String(n).padStart(2,'0');
   const cab=['Mês/ano','Devido (R$)','Competência','Coef. de correção','Principal corrigido (R$)','Juros até 12/2021 (R$)','SELIC acum.','Juros SELIC (R$)','Taxa legal acum.','Juros taxa legal (R$)','Total atualizado (R$)'];
-  const sub=['','','','','','','',(P.perfil==='REP'?'mais 1%':P.perfil==='NAO'?'pós-citação a 08/2024':'12/2021 a 08/2025'),'',(P.perfil==='REP'?'não se aplica':mLbl(P.tlIni)+' a '+mLbl(P.tlFim)),''];
+  const sub=['','','','','','','',(P.perfil==='REP'?'mais 1%':P.perfil==='NAO'?'pós-citação a 08/2024':'12/2021 a 08/2025'),'',(P.perfil==='REP'?'não se aplica':mLbl(P.tlDe)+' a '+mLbl(P.tlFim)),''];
   const termo=P.cfg.cit?mLbl(P.cit):(P.citJ?mLbl(P.citJ):'não informado');
   const termoTxt=P.cfg.cit?mLbl(P.cit):(P.citJ?mLbl(P.citJ):'');
-  const info=[['Perfil',cfg.nome],['Data-base',d]]; if((cfg.jAte||cfg.cit)&&termoTxt) info.push(['Termo inicial dos juros de mora',termoTxt]);
-  const notaPeriodo='Os percentuais de SELIC e de taxa legal são o total acumulado no período de incidência, aplicado sobre o principal corrigido de cada parcela: parcelas anteriores ao início do período (SELIC: 12/2021; taxa legal: 09/2025) recebem o mesmo percentual, e as posteriores contam a partir da própria competência (Manual, item 4.2.1.1, Nota 6).';
+  const info=[['Perfil',cfg.nome],['Data-base',d]]; if((cfg.jAte||cfg.cit)&&termoTxt) info.push(['Termo inicial dos juros de mora',termoTxt]); if(P.perfil==='FAZ'&&!P.servidor) info.push(['Natureza do crédito','Dívida que não é de servidor ou empregado público']);
+  const notaPeriodo='Os percentuais de SELIC e de taxa legal são o total acumulado no período de incidência, aplicado sobre o principal corrigido de cada parcela: parcelas anteriores ao início do período (SELIC: 12/2021; taxa legal: '+mLbl(P.tlDe)+') recebem o mesmo percentual, e as posteriores contam a partir da própria competência (Manual, item 4.2.1.1, Nota 6).';
   const indicesEm=I.atualizado_em?I.atualizado_em.slice(0,10).split('-').reverse().join('/'):'-';
   const infoTec=[['Última competência de índices aplicada',mLbl(P.tlFim)],['Índices atualizados em',indicesEm]];
   const S=ultimo.S;
-  const resumo=[['Valor devido (nominal)',S.valor],['Principal corrigido',S.princ]]; if(cfg.jAte) resumo.push(['Juros até 12/2021',S.jAte]); resumo.push([cfg.selLbl,S.jSel],[cfg.tlLbl,S.jTl],['TOTAL ATUALIZADO EM '+d,S.total]);
+  const resumo=[['Valor devido (nominal)',S.valor],['Principal corrigido',S.princ]]; if(cfg.jAte) resumo.push(['Juros até 12/2021',S.jAte]); resumo.push([cfg.selLbl,S.jSel],[tlRotulo(P),S.jTl],['TOTAL ATUALIZADO EM '+d,S.total]);
   const linhas=ultimo.rows.map(r=>({lbl:r.lbl,valor:r.valor,comp:r.comp,coef:r.coef,princ:r.princ,jAte:r.jAte,sel:r.sel,jSel:r.jSel,tl:r.tl,jTl:r.jTl,total:r.total}));
   const fund=cfg.fund.map(x=>x.replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' '));
   return {titulo:'Liquidação – Manual de Cálculos da Justiça Federal (ed. 2026, Res. CJF 990/2026)',info,infoTec,indicesEm,notaPeriodo,cab,sub,linhas,total:S,resumo,fund,nome:'liquidacao_'+P.perfil+'_'+P.base};
@@ -575,6 +585,7 @@ function dadosCaso(){ // coleta o formulário + o resultado do cálculo; devolve
   const rows=ultimo.rows.map(r=>Object.assign({},r,{rotulo:r.rot?_norm(r.lbl):null}));
   if(P.citJ&&P.citJ<='2021-11') return {erro:'Com termo inicial dos juros antes de dez/2021 há juros até 12/2021, que o modelo de Word/Excel ainda não traz. Use Exportar Excel e Exportar PDF.'};
   const cit=g('fCit'); if(cit&&cit.slice(0,7)<='2021-11') return {erro:'A citação informada é anterior a dez/2021: haveria juros até 12/2021, que o modelo de Word/Excel ainda não traz. Use Exportar Excel e Exportar PDF.'};
+  if((P.citJ&&P.citJ>'2025-09')||(cit&&cit.slice(0,7)>'2025-09')) return {erro:'Com citação ou termo inicial depois de set/2025 a taxa legal conta só a partir dele, e o modelo de Word/Excel ainda não traz esse caso. Informe o mês no campo “Início dos juros de mora” e use Exportar Excel e Exportar PDF.'};
   if((P.juros||0)>0) return {erro:'O campo “Juros até 12/2021” está preenchido; o modelo de Word/Excel parte de juros até 12/2021 iguais a zero.'};
   const nome=g('fNome'); const cpf=g('fCpf'); const PAP={F:{para:'para a',nome:'servidora',da:'da servidora',cat:'Servidor Público'},M:{para:'para o',nome:'servidor',da:'do servidor',cat:'Servidor Público'},PF:{para:'para a',nome:'beneficiária de pensão',da:'da beneficiária de pensão',cat:'Beneficiário de Pensão'},PM:{para:'para o',nome:'beneficiário de pensão',da:'do beneficiário de pensão',cat:'Beneficiário de Pensão'}}; const pap=PAP[$('fSexo').value]||PAP.F; const comps=rows.map(r=>r.comp).sort(); const per=g('fPeriodo')||(mLbl(comps[0])+' a '+mLbl(comps[comps.length-1]));
   const tipo=$('fTipo').value; const ex=g('fCargoEx'), nex=g('fNivelEx'), pr=g('fCargoProp'), npr=g('fNivelProp'); const cg=(c,n)=>c+(n?' ('+n+')':'');
@@ -752,7 +763,7 @@ $('tpArq').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ co
 $('btnDocx').onclick=()=>gerarModelo('docx'); $('btnXlsxMod').onclick=()=>gerarModelo('xlsx');
 
 $('calc').onclick=render;
-['pCit','pIpcaeFim','pSelIni','pSelFim','pTlIni','pJuros'].forEach(i=>$(i).addEventListener('input',render));
+['pCit','pCitJ','pNat','pIpcaeFim','pSelIni','pSelFim','pTlIni','pJuros'].forEach(i=>$(i).addEventListener('input',render));
 (function(){ let t; const rd=()=>{ clearTimeout(t); t=setTimeout(render,300); }; $('pBase').addEventListener('input',rd); $('pBase').addEventListener('change',()=>{ clearTimeout(t); render(); }); })();
 $('parc').addEventListener('input',()=>{$('exTag').hidden=true;render();});
 $('exemplo').onclick=()=>{$('parc').value=exemploTxt();$('exTag').hidden=false;render();};

@@ -17,7 +17,7 @@
   else raiz.MotorLiquidacao = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSAO = '2026.11.13-2'; // muda a cada alteração de regra; guarde junto com o resultado
+  const VERSAO = '2026.12.08-1'; // muda a cada alteração de regra; guarde junto com o resultado
 
   /* ---------- perfis e regras (Manual 2026) ---------- */
   const PERFIS = {
@@ -75,39 +75,51 @@
     return Math.floor(s * 100 + 1e-9) / 10000;
   }
 
+  // Fazenda Pública, dívida que NÃO é de servidor, termo inicial antes de 06/2009 (itens 4.2.1.1, Nota 2, e 4.2.2):
+  // 0,5% simples até 12/2002; SELIC do mês seguinte ao termo inicial (desde 01/2003) até 06/2009, sem IPCA-E; poupança depois.
+  function fazendaComum(c, termo, ipcaeFim, ix) {
+    const inicio = mx(termo, c), si = mx(mAdd(inicio, 1), '2003-01');
+    const meses = inicio <= '2002-12' ? mRange(inicio, '2002-12').length : 0;
+    let poup = 0; for (const k of mRange('2009-07', '2021-11')) poup += taxaPoupanca(k, 'FAZ', ix);
+    const pct = meses * 0.5 + somaSelic(si, '2009-06', ix) * 100 + poup;
+    return { correcao: fator('ipcae', c, mAdd(si, -1), ix) * fator('ipcae', '2009-07', ipcaeFim, ix), juros: Math.floor(pct * 100 + 1e-9) / 10000 };
+  }
+
   /* ---------- cálculo ---------- */
   function normaliza(opcoes) {
     const cfg = PERFIS[opcoes.perfil];
     if (!cfg) throw new Error('Perfil desconhecido: ' + opcoes.perfil + '. Use FAZ, NAO, PREV, DES ou REP.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(opcoes.dataBase || '')) throw new Error('dataBase deve estar no formato AAAA-MM-DD.');
     const P = Object.assign({ perfil: opcoes.perfil, cfg, serie: cfg.serie, tipoTaxaLegal: cfg.taxaLegal, dataBase: opcoes.dataBase,
-      ultima: mAdd(opcoes.dataBase.slice(0, 7), -1), citacao: opcoes.citacao || '', jurosAte2021: opcoes.jurosAte2021 || 0 }, cfg.regras, opcoes.regras || {});
+      ultima: mAdd(opcoes.dataBase.slice(0, 7), -1), citacao: opcoes.citacao || '', servidor: opcoes.servidor !== false, jurosAte2021: opcoes.jurosAte2021 || 0 }, cfg.regras, opcoes.regras || {});
     if (cfg.exigeCitacao && !P.citacao) throw new Error('Informe o mês da citação (citacao: "AAAA-MM") para este perfil.');
     if (opcoes.perfil === 'NAO') { P.ipcaeFim = P.citacao; P.selicIni = mAdd(P.citacao, 1); }
     if (opcoes.perfil === 'REP') P.selicFim = P.ultima;
     return P;
   }
   function calcularParcela(P, p, ix) {
-    const c = p.competencia, ultima = P.ultima; let coef, jAte = 0, sel = 0, tl = 0;
+    const c = p.competencia, ultima = P.ultima; let coef, jAte = 0, sel = 0, tl = 0, comum = null;
+    const termo = P.citacao || ''; // a taxa legal (juros) só corre a partir do termo inicial
     if (P.perfil === 'REP') {
       if (c < '1996-01') throw new Error('Competência ' + mLbl(c) + ' anterior a 01/1996: use a tabela SICOM Repetição de Indébito (IPC, Ufir etc.).');
       coef = 1; sel = somaSelic(mAdd(c, 1), P.ultima, ix) + (c < P.dataBase.slice(0, 7) ? 0.01 : 0);
     } else if (P.perfil === 'NAO') {
-      const fe = c <= P.citacao ? fator('ipcae', c, P.citacao, ix) : 1;
-      coef = fe * fator('ipcae', mx(c, P.selicFim), ultima, ix);
+      if (P.citacao >= P.selicFim) coef = fator('ipcae', c, ultima, ix); // sem período de SELIC: IPCA direto, sem repetir meses
+      else coef = (c <= P.citacao ? fator('ipcae', c, P.citacao, ix) : 1) * fator('ipcae', mx(c, P.selicFim), ultima, ix);
       const si = mAdd(mx(c, P.citacao), 1);
       if (si < '2003-01') throw new Error('Juros anteriores a 01/2003 (0,5% simples) ainda não implementados neste perfil.');
-      sel = somaSelic(si, mn(P.selicFim, ultima), ix); tl = somaTaxaLegal('bcb', mx(c, P.taxaLegalIni), ultima, ix);
+      sel = somaSelic(si, mn(P.selicFim, ultima), ix); tl = somaTaxaLegal('bcb', mx(mx(c, P.taxaLegalIni), termo), ultima, ix);
     } else {
       if (P.perfil === 'PREV' && c < '2006-09') throw new Error('Competência ' + mLbl(c) + ' anterior a 09/2006: use a tabela SICOM Previdenciário (IGP-DI e IRSM).');
-      const fe = c <= P.ipcaeFim ? fator(P.serie, c, P.ipcaeFim, ix) : 1;
+      if (P.perfil === 'FAZ' && !P.servidor && termo && mx(termo, c) < '2009-06') comum = fazendaComum(c, termo, P.ipcaeFim, ix);
+      const fe = comum ? comum.correcao : c <= P.ipcaeFim ? fator(P.serie, c, P.ipcaeFim, ix) : 1;
       const ini = mx(c, P.taxaLegalIni); coef = fe * fator(P.serie, ini, ultima, ix);
       const sFim = mn(P.selicFim, ultima); sel = c <= sFim ? somaSelic(mx(c, P.selicIni), sFim, ix) : 0;
-      tl = somaTaxaLegal(P.tipoTaxaLegal, ini, ultima, ix);
+      tl = somaTaxaLegal(P.tipoTaxaLegal, mx(ini, termo), ultima, ix);
     }
     const principal = p.valor * coef;
     if (P.cfg.juros2021 && c <= P.selicIni) {
-      const taxa = P.citacao ? jurosPoupanca(mx(P.citacao, c), P.perfil, ix) : P.jurosAte2021;
+      const taxa = comum ? comum.juros : P.citacao ? jurosPoupanca(mx(P.citacao, c), P.perfil, ix) : P.jurosAte2021;
       jAte = principal * taxa;
     }
     const jurosSelic = (principal + jAte) * sel, jurosTaxaLegal = principal * tl;
@@ -115,8 +127,9 @@
              selicAcumulada: sel, jurosSelic, taxaLegalAcumulada: tl, jurosTaxaLegal, total: principal + jAte + jurosSelic + jurosTaxaLegal };
   }
   /**
-   * @param {{perfil:'FAZ'|'NAO'|'PREV'|'DES'|'REP', dataBase:'AAAA-MM-DD', citacao?:'AAAA-MM', jurosAte2021?:number, regras?:object}} opcoes
+   * @param {{perfil:'FAZ'|'NAO'|'PREV'|'DES'|'REP', dataBase:'AAAA-MM-DD', citacao?:'AAAA-MM', servidor?:boolean, jurosAte2021?:number, regras?:object}} opcoes
    *   citacao = termo inicial dos juros de mora; em NAO é obrigatório; em FAZ/PREV/DES calcula os juros até 12/2021 pela tabela de poupança.
+   *   servidor = false só em FAZ para dívida que não é de servidor/empregado público (muda os juros antes de 07/2009).
    *   jurosAte2021 = fração (ex.: 0.0245) usada só quando 'citacao' não é informada.
    * @param {{rotulo?:string, valor:number, competencia:'AAAA-MM'}[]} parcelas
    * @param {object} indices  conteúdo do indices.json
@@ -131,6 +144,7 @@
     const futuras = linhas.filter(l => l.competencia > P.ultima).map(l => l.rotulo);
     if (futuras.length) avisos.push('Parcela(s) com competência posterior ao mês anterior à data-base (' + futuras.join(', ') + '): sem correção nem juros.');
     if (P.cfg.calibracao !== 'calibrado') avisos.push('Perfil ' + P.perfil + ': ' + P.cfg.calibracao + '. Confira com o Manual e com a tabela SICOM antes de usar em peça.');
+    if (P.perfil === 'FAZ' && !P.servidor && P.citacao && P.citacao < '2009-06') avisos.push('Dívida que não é de servidor com juros antes de 07/2009: SELIC até 06/2009 sem IPCA-E (item 4.2.2). O Manual não traz exemplo: confira.');
     if (P.perfil === 'DES') avisos.push('Desapropriações: juros compensatórios e juros moratórios anteriores a dez/2021 não são calculados (informe jurosAte2021).');
     return { versaoMotor: VERSAO, indicesAtualizadosEm: (indices.atualizado_em || null), perfil: { codigo: opcoes.perfil, nome: P.cfg.nome, item: P.cfg.item }, parametros: P, linhas, totais, avisos };
   }
