@@ -1,5 +1,5 @@
 /*!
- * Motor de liquidação – Manual de Cálculos da Justiça Federal (ed. 2026, Res. CJF 990/2026)
+ * Motor de liquidação – Manual de Cálculos da Justiça Federal (ed. 2026, Res. CJF 990/2026, alterada pela Res. CJF 1005/2026)
  * Funções puras, sem dependências e sem acesso a dados do processo. Funciona no navegador
  * (window.MotorLiquidacao), no Node (require) e como módulo (import via bundler).
  *
