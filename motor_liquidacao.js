@@ -17,7 +17,7 @@
   else raiz.MotorLiquidacao = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSAO = '2026.12.08-1'; // muda a cada alteração de regra; guarde junto com o resultado
+  const VERSAO = '2026.12.23-1'; // muda a cada alteração de regra; guarde junto com o resultado
 
   /* ---------- perfis e regras (Manual 2026) ---------- */
   const PERFIS = {
@@ -69,20 +69,20 @@
     for (const r of tb) if (r.inicio <= k && (r.fim == null || k <= r.fim)) return r.taxa_pct;
     throw new Error('Juros de poupança ausentes para ' + mLbl(k) + '.');
   }
-  function jurosPoupanca(inicio, perfil, ix) { // fração; soma simples de 'inicio' a 11/2021, truncada em 2 casas (como no exemplo do Manual)
-    if (inicio > '2021-11') return 0; let s = 0;
-    for (const k of mRange(inicio, '2021-11')) s += taxaPoupanca(k, perfil, ix);
+  function jurosPoupanca(inicio, perfil, ix, ultima) { // fração; soma simples de 'inicio' a 11/2021 (ou à última competência, se a data-base for anterior), truncada em 2 casas (como no exemplo do Manual)
+    const ate = ultima ? mn('2021-11', ultima) : '2021-11'; if (inicio > ate) return 0; let s = 0;
+    for (const k of mRange(inicio, ate)) s += taxaPoupanca(k, perfil, ix);
     return Math.floor(s * 100 + 1e-9) / 10000;
   }
 
   // Fazenda Pública, dívida que NÃO é de servidor, termo inicial antes de 06/2009 (itens 4.2.1.1, Nota 2, e 4.2.2):
   // 0,5% simples até 12/2002; SELIC do mês seguinte ao termo inicial (desde 01/2003) até 06/2009, sem IPCA-E; poupança depois.
-  function fazendaComum(c, termo, ipcaeFim, ix) {
+  function fazendaComum(c, termo, ipcaeFim, ix, ultima) { // nada passa da última competência (mês anterior ao da data-base)
     const inicio = mx(termo, c), si = mx(mAdd(inicio, 1), '2003-01');
-    const meses = inicio <= '2002-12' ? mRange(inicio, '2002-12').length : 0;
-    let poup = 0; for (const k of mRange('2009-07', '2021-11')) poup += taxaPoupanca(k, 'FAZ', ix);
-    const pct = meses * 0.5 + somaSelic(si, '2009-06', ix) * 100 + poup;
-    return { correcao: fator('ipcae', c, mAdd(si, -1), ix) * fator('ipcae', '2009-07', ipcaeFim, ix), juros: Math.floor(pct * 100 + 1e-9) / 10000 };
+    const meses = inicio <= '2002-12' ? mRange(inicio, mn('2002-12', ultima)).length : 0;
+    let poup = 0; for (const k of mRange('2009-07', mn('2021-11', ultima))) poup += taxaPoupanca(k, 'FAZ', ix);
+    const pct = meses * 0.5 + somaSelic(si, mn('2009-06', ultima), ix) * 100 + poup;
+    return { correcao: fator('ipcae', c, mn(mAdd(si, -1), ultima), ix) * fator('ipcae', '2009-07', mn(ipcaeFim, ultima), ix), juros: Math.floor(pct * 100 + 1e-9) / 10000 };
   }
 
   /* ---------- cálculo ---------- */
@@ -105,21 +105,21 @@
       coef = 1; sel = somaSelic(mAdd(c, 1), P.ultima, ix) + (c < P.dataBase.slice(0, 7) ? 0.01 : 0);
     } else if (P.perfil === 'NAO') {
       if (P.citacao >= P.selicFim) coef = fator('ipcae', c, ultima, ix); // sem período de SELIC: IPCA direto, sem repetir meses
-      else coef = (c <= P.citacao ? fator('ipcae', c, P.citacao, ix) : 1) * fator('ipcae', mx(c, P.selicFim), ultima, ix);
+      else coef = (c <= P.citacao ? fator('ipcae', c, mn(P.citacao, ultima), ix) : 1) * fator('ipcae', mx(c, P.selicFim), ultima, ix); // ago/2024 entra no IPCA e na SELIC, como no exemplo do Manual (item 4.2.1.1, Nota 6, item 2: 1,4590697197 e 209,65%)
       const si = mAdd(mx(c, P.citacao), 1);
       if (si < '2003-01') throw new Error('Juros anteriores a 01/2003 (0,5% simples) ainda não implementados neste perfil.');
       sel = somaSelic(si, mn(P.selicFim, ultima), ix); tl = somaTaxaLegal('bcb', mx(mx(c, P.taxaLegalIni), termo), ultima, ix);
     } else {
       if (P.perfil === 'PREV' && c < '2006-09') throw new Error('Competência ' + mLbl(c) + ' anterior a 09/2006: use a tabela SICOM Previdenciário (IGP-DI e IRSM).');
-      if (P.perfil === 'FAZ' && !P.servidor && termo && mx(termo, c) < '2009-06') comum = fazendaComum(c, termo, P.ipcaeFim, ix);
-      const fe = comum ? comum.correcao : c <= P.ipcaeFim ? fator(P.serie, c, P.ipcaeFim, ix) : 1;
+      if (P.perfil === 'FAZ' && !P.servidor && termo && mx(termo, c) < '2009-06') comum = fazendaComum(c, termo, P.ipcaeFim, ix, ultima);
+      const fe = comum ? comum.correcao : c <= P.ipcaeFim ? fator(P.serie, c, mn(P.ipcaeFim, ultima), ix) : 1;
       const ini = mx(c, P.taxaLegalIni); coef = fe * fator(P.serie, ini, ultima, ix);
       const sFim = mn(P.selicFim, ultima); sel = c <= sFim ? somaSelic(mx(c, P.selicIni), sFim, ix) : 0;
       tl = somaTaxaLegal(P.tipoTaxaLegal, mx(ini, termo), ultima, ix);
     }
     const principal = p.valor * coef;
     if (P.cfg.juros2021 && c <= P.selicIni) {
-      const taxa = comum ? comum.juros : P.citacao ? jurosPoupanca(mx(P.citacao, c), P.perfil, ix) : P.jurosAte2021;
+      const taxa = comum ? comum.juros : P.citacao ? jurosPoupanca(mx(P.citacao, c), P.perfil, ix, ultima) : P.jurosAte2021;
       jAte = principal * taxa;
     }
     const jurosSelic = (principal + jAte) * sel, jurosTaxaLegal = principal * tl;

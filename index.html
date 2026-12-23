@@ -248,17 +248,17 @@ function poupRate(k,perfil,ix){ // % ao mês, tabela de juros de poupança do PJ
   for(const r of tb) if(r.inicio<=k&&(r.fim==null||k<=r.fim)) return r.taxa_pct;
   throw new Error('Juros de poupança ausentes para '+mLbl(k)+'.');
 }
-function jurosPoup(start,perfil,ix){ // fração; soma simples de start a 11/2021, truncada em 2 casas (como no exemplo do Manual)
-  if(start>'2021-11') return 0; let s=0;
-  for(const k of mRange(start,'2021-11')) s+=poupRate(k,perfil,ix);
+function jurosPoup(start,perfil,ix,ultima){ // fração; soma simples de start a 11/2021 (ou à última competência, se a data-base for anterior), truncada em 2 casas (como no exemplo do Manual)
+  const ate=ultima&&ultima<'2021-11'?ultima:'2021-11'; if(start>ate) return 0; let s=0;
+  for(const k of mRange(start,ate)) s+=poupRate(k,perfil,ix);
   return Math.floor(s*100+1e-9)/10000;
 }
-function jurosParcela(P,c,ix){ return P.citJ?jurosPoup(mx(P.citJ,c),P.perfil,ix):P.juros; }
+function jurosParcela(P,c,ix){ return P.citJ?jurosPoup(mx(P.citJ,c),P.perfil,ix,P.tlFim):P.juros; }
 // Fazenda Pública, dívida que NÃO é de servidor, termo inicial antes de 06/2009: 0,5% até 12/2002; SELIC até 06/2009 sem IPCA-E; poupança depois.
-function fazendaComum(c,termo,ipcaeFim,ix){ const inicio=mx(termo,c), si=mx(mAdd(inicio,1),'2003-01');
-  const meses=inicio<='2002-12'?mRange(inicio,'2002-12').length:0; let poup=0; for(const k of mRange('2009-07','2021-11')) poup+=poupRate(k,'FAZ',ix);
-  const pc=meses*0.5+sumSelic(si,'2009-06',ix)*100+poup;
-  return {correcao:fac('ipcae',c,mAdd(si,-1),ix)*fac('ipcae','2009-07',ipcaeFim,ix), juros:Math.floor(pc*100+1e-9)/10000}; }
+function fazendaComum(c,termo,ipcaeFim,ix,ultima){ const mn=(a,b)=>a<b?a:b, inicio=mx(termo,c), si=mx(mAdd(inicio,1),'2003-01');
+  const meses=inicio<='2002-12'?mRange(inicio,mn('2002-12',ultima)).length:0; let poup=0; for(const k of mRange('2009-07',mn('2021-11',ultima))) poup+=poupRate(k,'FAZ',ix);
+  const pc=meses*0.5+sumSelic(si,mn('2009-06',ultima),ix)*100+poup;
+  return {correcao:fac('ipcae',c,mn(mAdd(si,-1),ultima),ix)*fac('ipcae','2009-07',mn(ipcaeFim,ultima),ix), juros:Math.floor(pc*100+1e-9)/10000}; }
 function calcular(P,parcelas,ix){
   const out=[]; const tlFim=P.tlFim;
   for(const p of parcelas){
@@ -268,14 +268,14 @@ function calcular(P,parcelas,ix){
       coef=1; sel=sumSelic(mAdd(c,1),P.tlFim,ix)+(c<P.base.slice(0,7)?0.01:0);
     } else if(P.perfil==='NAO'){
       if(P.cit>=P.selFim) coef=fac('ipcae',c,tlFim,ix); // sem período de SELIC: IPCA direto, sem repetir meses
-      else coef=(c<=P.cit?fac('ipcae',c,P.cit,ix):1)*fac('ipcae',mx(c,P.selFim),tlFim,ix);
+      else coef=(c<=P.cit?fac('ipcae',c,P.cit<tlFim?P.cit:tlFim,ix):1)*fac('ipcae',mx(c,P.selFim),tlFim,ix); // ago/2024 entra no IPCA e na SELIC, como no exemplo do Manual (1,4590697197 e 209,65%)
       const si=mAdd(mx(c,P.cit),1);
       if(si<'2003-01') throw new Error('Juros anteriores a 01/2003 (0,5% simples) ainda não implementados neste perfil.');
       sel=sumSelic(si,P.selFim<tlFim?P.selFim:tlFim,ix); tl=sumTL('bcb',mx(mx(c,P.tlIni),termo),tlFim,ix);
     } else {
       if(P.perfil==='PREV'&&c<'2006-09') throw new Error('Competência '+mLbl(c)+' anterior a 09/2006: use a tabela SICOM Previdenciário (IGP-DI e IRSM).');
-      if(P.perfil==='FAZ'&&!P.servidor&&P.citJ&&mx(P.citJ,c)<'2009-06') comum=fazendaComum(c,P.citJ,P.ipcaeFim,ix);
-      const fe=comum?comum.correcao:c<=P.ipcaeFim?fac(P.serie,c,P.ipcaeFim,ix):1;
+      if(P.perfil==='FAZ'&&!P.servidor&&P.citJ&&mx(P.citJ,c)<'2009-06') comum=fazendaComum(c,P.citJ,P.ipcaeFim,ix,tlFim);
+      const fe=comum?comum.correcao:c<=P.ipcaeFim?fac(P.serie,c,P.ipcaeFim<tlFim?P.ipcaeFim:tlFim,ix):1;
       const ini=mx(c,P.tlIni); coef=fe*fac(P.serie,ini,tlFim,ix);
       const sFim=P.selFim<tlFim?P.selFim:tlFim; sel=(c<=sFim)?sumSelic(mx(c,P.selIni),sFim,ix):0; tl=sumTL(P.tl,mx(ini,termo),tlFim,ix);
     }
