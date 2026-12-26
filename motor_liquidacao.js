@@ -17,7 +17,7 @@
   else raiz.MotorLiquidacao = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSAO = '2026.12.26-1'; // muda a cada alteração de regra; guarde junto com o resultado
+  const VERSAO = '2026.12.26-2'; // muda a cada alteração de regra; guarde junto com o resultado
 
   /* ---------- perfis e regras (Manual 2026) ---------- */
   const PERFIS = {
@@ -118,7 +118,7 @@
       tl = somaTaxaLegal(P.tipoTaxaLegal, mx(ini, termo), ultima, ix);
     }
     const principal = p.valor * coef;
-    if (P.cfg.juros2021 && c <= P.selicIni) {
+    if (P.cfg.juros2021 && c <= P.ipcaeFim) {   // parcela de 12/2021 em diante já nasce na SELIC (EC 113/2021): não leva juros anteriores
       const taxa = comum ? comum.juros : P.citacao ? jurosPoupanca(mx(P.citacao, c), P.perfil, ix, ultima) : P.jurosAte2021;
       jAte = principal * taxa;
     }
