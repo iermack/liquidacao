@@ -17,7 +17,7 @@
   else raiz.MotorLiquidacao = fabrica();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSAO = '2026.12.23-1'; // muda a cada alteração de regra; guarde junto com o resultado
+  const VERSAO = '2026.12.26-1'; // muda a cada alteração de regra; guarde junto com o resultado
 
   /* ---------- perfis e regras (Manual 2026) ---------- */
   const PERFIS = {
@@ -170,7 +170,7 @@
     const parcelas = [], erros = [], notas = []; let anterior = null;
     String(texto || '').split(/\r?\n/).forEach((ln, i) => {
       if (!ln.trim()) return; const c = _celulas(ln); // ignora colunas vazias e aceita espaço no lugar da tabulação
-      let v = c[1] === undefined ? NaN : String(c[1]).replace(/R\$\s*/, '').trim(); if (typeof v === 'string') v = v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v; v = Number(v);
+      let v = c[1] === undefined ? NaN : String(c[1]).replace(/R\$\s*/, '').trim(); if (typeof v === 'string') v = v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(v) ? v.replace(/\./g, '') : v; v = Number(v); // 1.500 = mil e quinhentos
       let r = lerCompetencia(c[0]); if (c[2]) { const r2 = lerCompetencia(c[2]); if (r2) r = r2; }
       if (!r && !isNaN(v) && anterior) r = { comp: anterior, nota: c[0] + ' usa a competência da linha anterior (' + mLbl(anterior) + ')' }; // ex.: Férias
       if (isNaN(v) || !r) { erros.push('Linha ' + (i + 1) + ': informe valor e competência (MM/AAAA, mmm/aa ou 13.º/AAAA). Não inclua a linha de títulos.'); return; }

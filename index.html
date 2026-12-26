@@ -285,6 +285,7 @@ function calcular(P,parcelas,ix){
   }
   return out;
 }
+function parseValor(s){ s=String(s).trim().replace(/R\$\s*/,''); return /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)?Number(s.replace(/\./g,'')):parseNum(s); } // valor de parcela: 1.500 = mil e quinhentos
 function parseNum(s){ s=String(s).trim().replace(/R\$\s*/,''); if(!s) return NaN; if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.'); return Number(s); }
 const MESES_NOME={jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12};
 function lerCompetencia(txt){ // devolve {comp:'AAAA-MM', nota?} ou null
@@ -306,7 +307,7 @@ function _celulas(ln){ let c=ln.split(/\t|;/).map(x=>x.trim()).filter(x=>x!=='')
 function parseParcelas(txt){
   const res=[],err=[],notas=[]; let prev=null;
   txt.split(/\r?\n/).forEach((ln,i)=>{
-    if(!ln.trim()) return; const c=_celulas(ln); const val=parseNum(c[1]);
+    if(!ln.trim()) return; const c=_celulas(ln); const val=parseValor(c[1]);
     let r=lerCompetencia(c[0]); if(c[2]){ const r2=lerCompetencia(c[2]); if(r2) r=r2; }
     if(!r&&!isNaN(val)&&prev) r={comp:prev,nota:c[0]+' usa a competência da linha anterior ('+mLbl(prev)+')'}; // ex.: Férias
     if(isNaN(val)||!r){ err.push('Linha '+(i+1)+': informe valor e competência (MM/AAAA, mmm/aa ou 13.º/AAAA). Não copie a linha de títulos.'); return; }
